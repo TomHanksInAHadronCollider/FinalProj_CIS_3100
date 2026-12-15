@@ -1,0 +1,13 @@
+# secrets: never commit
+.env
+secrets/
+*-key.json
+gcp-key.json
+
+# dependencies (installed inside the Docker build)
+vendor/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

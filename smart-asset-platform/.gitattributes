@@ -1,0 +1,7 @@
+# Force LF so shell scripts and Docker entrypoints work when cloned on Windows.
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.wav binary

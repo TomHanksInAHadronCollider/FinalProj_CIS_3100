@@ -1,0 +1,23 @@
+{
+    "name": "cis3100/smart-asset-platform",
+    "description": "Multimodal Smart Asset Management Platform: PHP, jQuery, Bootstrap, Vertex AI, pgvector",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "ext-fileinfo": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "google/cloud-ai-platform": "^1.70",
+        "google/cloud-storage": "^2.8"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "platform": {
+            "php": "8.3.0"
+        }
+    }
+}

@@ -1,0 +1,10 @@
+.git
+.github
+.env
+secrets/
+vendor/
+samples/
+tests/
+infra/
+scripts/
+*.md
