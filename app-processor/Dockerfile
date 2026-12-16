@@ -13,11 +13,11 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist \
 ############ Stage 2: runtime - PHP 8.3 + Apache, non-root, no Composer ############
 FROM php:8.3-apache AS runtime
 
-# PostgreSQL PDO driver + opcache; build headers are removed after compiling.
+# PostgreSQL PDO driver, opcache, and bcmath (needed by the Google protobuf runtime); build headers are removed after compiling.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends libpq-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_pgsql opcache; \
+    docker-php-ext-install -j"$(nproc)" pdo_pgsql opcache bcmath; \
     apt-get purge -y --auto-remove libpq-dev; \
     apt-get install -y --no-install-recommends libpq5; \
     rm -rf /var/lib/apt/lists/*

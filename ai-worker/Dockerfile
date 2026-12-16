@@ -18,7 +18,7 @@ FROM php:8.3-apache AS runtime
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends libpq-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_pgsql opcache; \
+    docker-php-ext-install -j"$(nproc)" pdo_pgsql opcache bcmath; \
     apt-get purge -y --auto-remove libpq-dev; \
     apt-get install -y --no-install-recommends libpq5; \
     rm -rf /var/lib/apt/lists/*

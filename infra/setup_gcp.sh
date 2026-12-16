@@ -37,6 +37,17 @@ PUBSUB_AGENT="service-${PROJECT_NUMBER}@gcp-sa-pubsub.iam.gserviceaccount.com"
 
 step() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 quiet() { "$@" >/dev/null; }
+# New Google-managed service agents can take a minute or two to exist after
+# first use; retry instead of failing on "Service account ... does not exist".
+retry() {
+  local n=1
+  until "$@"; do
+    if (( n >= 8 )); then return 1; fi
+    echo "  (Google service account still being created; retrying in 20s, attempt $((n + 1))/8)"
+    sleep 20
+    n=$((n + 1))
+  done
+}
 proj_role() {
   quiet gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:$1" --role="$2" --condition=None --quiet
@@ -125,11 +136,23 @@ gcloud pubsub topics describe "${DLQ_TOPIC}" >/dev/null 2>&1 || gcloud pubsub to
 gcloud pubsub subscriptions describe "${DLQ_TOPIC}-hold" >/dev/null 2>&1 || \
   gcloud pubsub subscriptions create "${DLQ_TOPIC}-hold" --topic="${DLQ_TOPIC}" --message-retention-duration=7d
 GCS_AGENT="$(gcloud storage service-agent --project="${PROJECT_ID}")"
-quiet gcloud pubsub topics add-iam-policy-binding "${TOPIC}" --member="serviceAccount:${GCS_AGENT}" --role=roles/pubsub.publisher
-if ! gcloud storage buckets notifications list "gs://${BUCKET}" --format='value(topic)' 2>/dev/null | grep -q "/topics/${TOPIC}$"; then
+# The storage service agent is only created on first use, so create the
+# notification FIRST (that creates the agent), then make sure it can publish.
+has_notification() {
+  gcloud storage buckets notifications list "gs://${BUCKET}" --format='value(topic)' 2>/dev/null | grep -q "/topics/${TOPIC}$"
+}
+# Create once; never retry blindly (a create can succeed and still report an
+# error, and every retry would add a duplicate notification).
+if ! has_notification; then
   gcloud storage buckets notifications create "gs://${BUCKET}" --topic="${TOPIC}" \
-    --event-types=OBJECT_FINALIZE --payload-format=json --object-prefix=uploads/
+    --event-types=OBJECT_FINALIZE --payload-format=json --object-prefix=uploads/ \
+    || has_notification \
+    || { echo "Could not create the bucket notification; re-run this script in a minute." >&2; exit 1; }
 fi
+# Creating the notification already grants this when it succeeds, so a failure
+# here (agent not yet visible to IAM) is not fatal.
+retry quiet gcloud pubsub topics add-iam-policy-binding "${TOPIC}" --member="serviceAccount:${GCS_AGENT}" --role=roles/pubsub.publisher \
+  || echo "  (skipped: the bucket notification already has publish access)"
 
 step "First build + deploy through Cloud Build (5-10 minutes)"
 gcloud builds submit --config cloudbuild.yaml \
@@ -138,12 +161,13 @@ gcloud builds submit --config cloudbuild.yaml \
   --substitutions="_REGION=${REGION}"
 
 step "Authenticated push subscription -> ai-worker"
+gcloud beta services identity create --service=pubsub.googleapis.com >/dev/null 2>&1 || true
 WORKER_URL="$(gcloud run services describe ai-worker --region="${REGION}" --format='value(status.url)')"
 quiet gcloud run services add-iam-policy-binding ai-worker --region="${REGION}" \
   --member="serviceAccount:${PUSH_SA}" --role=roles/run.invoker
-quiet gcloud iam service-accounts add-iam-policy-binding "${PUSH_SA}" \
+retry quiet gcloud iam service-accounts add-iam-policy-binding "${PUSH_SA}" \
   --member="serviceAccount:${PUBSUB_AGENT}" --role=roles/iam.serviceAccountTokenCreator
-quiet gcloud pubsub topics add-iam-policy-binding "${DLQ_TOPIC}" \
+retry quiet gcloud pubsub topics add-iam-policy-binding "${DLQ_TOPIC}" \
   --member="serviceAccount:${PUBSUB_AGENT}" --role=roles/pubsub.publisher
 if gcloud pubsub subscriptions describe "${SUB}" >/dev/null 2>&1; then
   gcloud pubsub subscriptions update "${SUB}" --push-endpoint="${WORKER_URL}/worker.php" \
@@ -155,7 +179,7 @@ else
     --ack-deadline=600 --min-retry-delay=10s --max-retry-delay=600s \
     --dead-letter-topic="${DLQ_TOPIC}" --max-delivery-attempts=5
 fi
-quiet gcloud pubsub subscriptions add-iam-policy-binding "${SUB}" \
+retry quiet gcloud pubsub subscriptions add-iam-policy-binding "${SUB}" \
   --member="serviceAccount:${PUBSUB_AGENT}" --role=roles/pubsub.subscriber
 
 APP_URL="$(gcloud run services describe app-processor --region="${REGION}" --format='value(status.url)')"
