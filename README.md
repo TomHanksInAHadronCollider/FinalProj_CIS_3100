@@ -212,3 +212,5 @@ The design follows the November 12 getting-started thread (same stack, file name
 | `403 Permission denied` / credentials errors | Locally with `AI_PROVIDER=vertex`, the key path in `docker-compose.vertex.yml` must exist. In the cloud, check each service runs as its own service account. |
 | Vertex `NOT_FOUND` for the model | Model names change; set `_GEMINI_MODEL` in `cloudbuild.yaml` to a current Gemini model from Vertex AI Model Garden. |
 | Asset `FAILED: Gave up after 5 attempts` | Vertex quota stayed exhausted; click **Retry** in the detail modal later. |
+
+trigger test
